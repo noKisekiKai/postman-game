@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>郵差出勤</title>
+<style>
+  :root { color-scheme: light; --ink:#193a31; --soft:#496557; --paper:#f5f4e8; --green:#235e49; --line:#d9e0d1; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:#e9eee1; color:var(--ink); font:16px/1.45 system-ui,"Microsoft JhengHei",sans-serif; }
+  button { font:inherit; cursor:pointer; touch-action:manipulation; }
+  button:focus-visible { outline:3px solid #133b93; outline-offset:3px; }
+  .game { max-width:1200px; margin:auto; padding:32px clamp(15px, 4vw, 52px) 30px; }
+  header { display:flex; justify-content:space-between; align-items:end; gap:16px; margin-bottom:20px; }
+  h1,h2,p { margin:0; }
+  h1 { font-size:clamp(36px, 6vw, 58px); letter-spacing:.04em; line-height:1.12; font-weight:900; }
+  .tagline { color:var(--soft); margin-top:7px; }
+  .levels { display:flex; gap:4px; white-space:nowrap; padding:4px; background:#f8f8ee; border:1px solid var(--line); border-radius:14px; }
+  .levels button { padding:8px 13px; min-height:44px; border:0; border-radius:10px; background:transparent; color:var(--green); font-weight:750; }
+  .levels button[aria-pressed="true"] { color:#fff; background:var(--green); }
+  .layout { display:grid; grid-template-columns:minmax(0, 1fr) 235px; gap:15px; align-items:stretch; }
+  .board { overflow:hidden; border:1px solid #c6d1bc; border-radius:20px; background:var(--paper); box-shadow:0 8px 26px #233a2112; }
+  .board-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:11px 16px; }
+  h2 { font-size:17px; font-weight:850; }
+  .hint { color:var(--soft); font-size:14px; }
+  .map { position:relative; isolation:isolate; width:100%; aspect-ratio:900 / 525; background:#adc88c; }
+  canvas { display:block; width:100%; height:100%; position:absolute; inset:0; }
+  .places { position:absolute; inset:0; }
+  .place { position:absolute; display:flex; justify-content:center; align-items:end; transform:translate(-50%, -50%); padding:0; width:13.8%; height:25%; border:0; border-radius:13px; background:transparent; color:#1d3930; -webkit-tap-highlight-color:transparent; }
+  .place.box { height:22%; }
+  .place:hover .name, .place:focus-visible .name { background:#d5efac; }
+  .place.current .name { box-shadow:0 0 0 2px #2b5c40; }
+  .place.hinted .name { background:#fff2bc; box-shadow:0 0 0 2px #7b560f; }
+  .place.destination .name { background:#fff2bc; box-shadow:0 0 0 2px #7b560f; }
+  .place.destination::before {
+    content:""; pointer-events:none; position:absolute; left:50%; bottom:calc(100% - 8px);
+    width:clamp(18px,3vw,30px); height:clamp(18px,3vw,30px);
+    transform:translateX(-50%); background:#8c410c;
+    clip-path:polygon(32% 0,68% 0,68% 46%,100% 46%,50% 100%,0 46%,32% 46%);
+  }
+  .name { display:block; white-space:nowrap; background:#fffaf0; font-size:clamp(12px,1.5vw,15px); font-weight:850; padding:2px 7px; border-radius:6px; box-shadow:0 2px 3px #21402b28; }
+  .count { position:absolute; top:8%; right:8%; min-width:21px; padding:1px 4px; border-radius:20px; color:white; background:#25573e; font-size:12px; font-weight:850; }
+  .count[hidden] { display:none; }
+  .status { min-height:54px; padding:12px 16px; display:flex; align-items:center; font-weight:700; }
+  .panel { display:flex; flex-direction:column; gap:14px; padding:16px; background:var(--paper); border:1px solid #c6d1bc; border-radius:20px; }
+  .meter { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  #progress-value { font-weight:850; font-variant-numeric:tabular-nums; }
+  progress { width:100%; height:9px; border:0; display:block; margin-top:7px; border-radius:8px; background:#dce5d4; accent-color:var(--green); }
+  progress::-webkit-progress-bar { background:#dce5d4; border-radius:8px; }
+  progress::-webkit-progress-value { background:var(--green); border-radius:8px; }
+  progress::-moz-progress-bar { background:var(--green); border-radius:8px; }
+  .bag { border-top:1px solid var(--line); padding-top:12px; }
+  #capacity { color:var(--soft); font-size:14px; }
+  #letters { padding:0; margin:8px 0 0; list-style:none; display:grid; gap:5px; }
+  #letters li { padding:5px 8px; background:#fffaf0; border:1px solid #ddd9bb; border-radius:8px; font-size:14px; font-weight:700; }
+  #letters .empty { padding:0; background:transparent; border:0; color:var(--soft); font-weight:400; }
+  .envelope { display:inline-block; width:16px; height:11px; border:1.5px solid currentColor; border-radius:2px; position:relative; margin-right:7px; }
+  .envelope::after { position:absolute; content:""; width:7px; height:7px; left:3px; top:-3px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+  .actions { display:grid; gap:8px; margin-top:auto; }
+  .actions button { border:1px solid #aebfae; border-radius:10px; padding:6px 11px; min-height:44px; font-weight:750; color:var(--green); background:#f9f9ee; }
+  .actions button:hover { background:#e3edd9; }
+  .actions #next { color:white; background:var(--green); border-color:var(--green); }
+  @media (max-width:760px) {
+    .game { padding-top:18px; }
+    header { align-items:start; flex-direction:column; gap:10px; margin-bottom:12px; }
+    .tagline { margin-top:4px; }
+    .layout { grid-template-columns:1fr; gap:10px; }
+    .panel { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:11px; padding:12px; }
+    .bag { border-top:0; padding-top:0; }
+    .actions { grid-column:1/-1; display:flex; flex-wrap:wrap; }
+    .board-head { padding:8px 10px; }
+    .status { padding:8px 10px; min-height:47px; }
+    .board,.panel { border-radius:15px; }
+  }
+  @media (max-width:480px) {
+    .game { padding-inline:8px; }
+    header { padding-inline:4px; }
+    .place { width:15%; }
+    .place.box { width:19%; }
+    .name { padding-inline:4px; }
+    .count { top:1%; right:3%; }
+  }
+</style>
+</head>
+<body>
+<main class="game">
+  <header>
+    <div><h1>郵差出勤</h1><p class="tagline">到郵箱收信，按地址把信送到住戶。</p></div>
+    <nav class="levels" aria-label="選擇遊戲組別">
+      <button type="button" data-level="low" aria-pressed="true">低組</button>
+      <button type="button" data-level="mid" aria-pressed="false">中組</button>
+      <button type="button" data-level="high" aria-pressed="false">高組</button>
+    </nav>
+  </header>
+  <div class="layout">
+    <section class="board" aria-labelledby="map-title">
+      <div class="board-head"><h2 id="map-title">街坊地圖</h2><p class="hint">點擊或輕觸郵箱、住戶</p></div>
+      <div class="map">
+        <canvas width="900" height="525" aria-hidden="true"></canvas>
+        <div class="places"></div>
+      </div>
+      <p class="status" role="status"></p>
+    </section>
+    <aside class="panel" aria-label="派信進度和郵袋">
+      <section>
+        <div class="meter"><h2>已派信件</h2><span id="progress-value"></span></div>
+        <progress id="progress" aria-label="已派信件"></progress>
+      </section>
+      <section class="bag">
+        <div class="meter"><h2>綠色郵袋</h2><span id="capacity"></span></div>
+        <ul id="letters" aria-label="郵袋內信件"></ul>
+      </section>
+      <div class="actions"><button id="next" type="button" hidden>挑戰下一組</button><button id="restart" type="button">重新開始</button></div>
+    </aside>
+  </div>
+</main>
+<script>
+"use strict";
+
+const levels = {
+  low: { boxCounts:[1,1], capacity:2, pickupHints:true, deliveryHints:true },
+  mid: { boxCounts:[1,1,2], capacity:4, pickupHints:false, deliveryHints:true },
+  high:{ boxCounts:[2,2,2], capacity:2, pickupHints:false, deliveryHints:false }
+};
+const levelOrder = Object.keys(levels);
+const previousAddresses = new Map();
+const houses = [
+  { id:"A", x:170, y:108, roof:"#aa503c", wall:"#f4c99c" },
+  { id:"B", x:730, y:420, roof:"#775799", wall:"#efe0f2" },
+  { id:"C", x:450, y:108, roof:"#386d8b", wall:"#d0e6ed" },
+  { id:"D", x:170, y:420, roof:"#a26d26", wall:"#fbe0a4" },
+  { id:"E", x:730, y:108, roof:"#b34e65", wall:"#f7d5d9" },
+  { id:"F", x:450, y:420, roof:"#4b7747", wall:"#e1eabd" },
+  { id:"G", x:310, y:108, roof:"#8e654a", wall:"#f2dec4" },
+  { id:"H", x:590, y:420, roof:"#327d77", wall:"#cce7da" }
+].map(house => ({ ...house, kind:"house", name:house.id + " 屋", stopY:house.y < 200 ? 193 : 342 }));
+const boxes = [225,450,675].map((x,index) => ({
+  id:String(index + 1), x, y:257, stopY:297, kind:"box", name:"郵箱 " + (index + 1)
+}));
+const canvas = document.querySelector("canvas");
+const ctx = canvas.getContext("2d");
+const background = document.createElement("canvas");
+background.width = canvas.width;
+background.height = canvas.height;
+const paint = background.getContext("2d");
+const places = document.querySelector(".places");
+const statusLine = document.querySelector(".status");
+const progress = document.querySelector("#progress");
+const progressValue = document.querySelector("#progress-value");
+const capacity = document.querySelector("#capacity");
+const letters = document.querySelector("#letters");
+const next = document.querySelector("#next");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let state;
+let actor;
+let frame = 0;
+let activePlaces = [];
+
+function rounded(context, x, y, width, height, radius, color) {
+  context.fillStyle = color;
+  context.beginPath();
+  context.roundRect(x,y,width,height,radius);
+  context.fill();
+}
+function ellipse(context, x, y, rx, ry, color) {
+  context.fillStyle = color;
+  context.beginPath();
+  context.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+  context.fill();
+}
+function line(context, points, color, width) {
+  context.strokeStyle = color;
+  context.lineWidth = width;
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.beginPath();
+  context.moveTo(...points[0]);
+  points.slice(1).forEach(point => context.lineTo(...point));
+  context.stroke();
+}
+function tree(x,y,size,index) {
+  paint.save();
+  paint.translate(x,y);
+  paint.scale(size,size);
+  ellipse(paint,8,13,27,11,"#254a2925");
+  rounded(paint,-4,-4,8,25,3,"#8b6343");
+  const colors = index % 2 ? ["#547955","#799b61"] : ["#427a60","#60986e"];
+  ellipse(paint,-10,-12,18,21,colors[0]);
+  ellipse(paint,11,-12,17,20,colors[0]);
+  ellipse(paint,0,-23,20,24,colors[1]);
+  ellipse(paint,-7,-32,7,5,"#ffffff1e");
+  paint.restore();
+}
+function drawHouse(house) {
+  paint.save();
+  paint.translate(house.x, house.y);
+  ellipse(paint,7,42,55,12,"#254a2928");
+  rounded(paint,-43,-14,86,55,4,house.wall);
+  rounded(paint,25,-47,10,28,2,house.roof);
+  paint.fillStyle = house.roof;
+  paint.beginPath();
+  paint.moveTo(-54,-10);
+  paint.lineTo(-40,-33);
+  paint.lineTo(0,-53);
+  paint.lineTo(43,-32);
+  paint.lineTo(54,-10);
+  paint.closePath();
+  paint.fill();
+  line(paint,[[-47,-11],[47,-11]],"#322b283a",5);
+  rounded(paint,-8,8,16,32,4,"#69513c");
+  ellipse(paint,4,26,1.5,1.5,"#fada91");
+  for (const x of [-32,16]) {
+    rounded(paint,x,5,16,17,2,"#fffae9");
+    rounded(paint,x+2,7,12,13,1,"#80aeb1");
+    line(paint,[[x+8,8],[x+8,19]],"#faffee",1.5);
+    line(paint,[[x+3,13],[x+13,13]],"#faffee",1.5);
+  }
+  paint.restore();
+}
+function drawBox(box) {
+  paint.save();
+  paint.translate(box.x,box.y);
+  ellipse(paint,6,18,27,8,"#254a2933");
+  rounded(paint,-19,-36,38,15,7,"#408864");
+  rounded(paint,-22,-28,44,47,5,"#2d6d52");
+  rounded(paint,-17,-25,32,38,3,"#43865e");
+  rounded(paint,-13,-18,26,6,3,"#173e32");
+  rounded(paint,-9,-5,18,11,2,"#f0e6b7");
+  line(paint,[[-8,-4],[0,1],[8,-4]],"#75704c",1.2);
+  paint.restore();
+}
+function drawMap() {
+  paint.fillStyle = "#b8cd93";
+  paint.fillRect(0,0,900,525);
+  for (let i=0; i<290; i+=1) {
+    const x = (i*103.53)%900, y = (i*79.71)%525;
+    ellipse(paint,x,y,2+(i%4),1+(i%2),i%3 ? "#91b07b55" : "#eef2bd88");
+  }
+  rounded(paint,25,173,850,173,32,"#9fb687");
+  rounded(paint,35,181,830,158,29,"#e4dfbd");
+  rounded(paint,44,204,812,110,24,"#d9d4b4");
+  line(paint,[[70,293],[830,293]],"#f6efcf",2);
+  activePlaces.filter(place => place.kind === "house").forEach(house => {
+    const nearY = house.y < 200 ? 139 : 382;
+    line(paint,[[house.x,nearY],[house.x,house.stopY]],"#e4dfbd",32);
+  });
+  const trees = [[53,107,1.12],[81,48,.75],[244,51,.75],[380,136,.75],[550,56,.83],[602,123,1.13],[847,105,1.08],
+    [55,435,.9],[98,493,.74],[281,433,1.1],[332,487,.78],[520,482,.78],[670,380,.72],[831,441,1.02],[862,487,.7]];
+  trees.forEach(([x,y,size],index) => tree(x,y,size,index));
+  activePlaces.forEach(place => {
+    if (place.kind === "house") drawHouse(place);
+    else drawBox(place);
+  });
+}
+function drawActor(walking, time=0) {
+  ctx.clearRect(0,0,900,525);
+  ctx.drawImage(background,0,0);
+  ctx.save();
+  ctx.translate(actor.x,actor.y);
+  ellipse(ctx,3,6,18,6,"#27472c4b");
+  ctx.scale(actor.direction,1);
+  const stride = walking ? Math.sin(time/53)*4 : 0;
+  line(ctx,[[-6,-10],[-6+stride,1],[-10+stride,1]],"#183e32",6);
+  line(ctx,[[6,-10],[6-stride,2],[11-stride,2]],"#183e32",6);
+  rounded(ctx,-12,-33,24,25,8,"#32935f");
+  line(ctx,[[9,-28],[13,-17]],"#266a49",6);
+  ellipse(ctx,14,-16,3.5,4,"#d9966c");
+  line(ctx,[[6,-33],[-5,-15]],"#a4cf82",3);
+  rounded(ctx,-21,-29,13,19,4,"#245b43");
+  line(ctx,[[-20,-23],[-10,-23]],"#65ac73",2);
+  ellipse(ctx,1,-38,9,10,"#d9966c");
+  ellipse(ctx,5,-39,1,1.2,"#352c28");
+  rounded(ctx,-10,-51,20,10,4,"#246747");
+  rounded(ctx,-11,-44,25,4,2,"#38895b");
+  ctx.restore();
+}
+
+function renderPanel() {
+  const { delivered, total, bag, rules } = state;
+  progress.max = total;
+  progress.value = delivered;
+  progressValue.textContent = delivered + " / " + total;
+  capacity.textContent = bag.length + " / " + rules.capacity;
+  letters.replaceChildren();
+  if (bag.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "empty";
+    empty.textContent = "郵袋空空";
+    letters.append(empty);
+  }
+  for (const address of bag) {
+    const item = document.createElement("li");
+    const icon = document.createElement("span");
+    icon.className = "envelope";
+    icon.setAttribute("aria-hidden","true");
+    item.append(icon, address + " 屋");
+    letters.append(item);
+  }
+  for (const place of activePlaces) {
+    const { button, badge } = place;
+    button.classList.toggle("current",state.target === place);
+    if (place.kind === "box") {
+      const remaining = state.mail[Number(place.id)-1].length;
+      badge.hidden = remaining === 0;
+      badge.textContent = remaining;
+      button.setAttribute("aria-label",place.name + "，餘下 " + remaining + " 封信");
+      button.classList.toggle("hinted",rules.pickupHints && !bag.length && remaining > 0);
+    } else {
+      const destination = rules.deliveryHints && bag.includes(place.id);
+      button.classList.toggle("destination",destination);
+      button.setAttribute("aria-label", destination ? place.name + "，派信目的地" : place.name);
+    }
+  }
+  next.hidden = delivered !== total || state.level === "high";
+}
+function visit(place) {
+  const { bag, rules } = state;
+  if (place.kind === "box") {
+    const remaining = state.mail[Number(place.id)-1];
+    const count = Math.min(remaining.length,rules.capacity-bag.length);
+    if (!remaining.length) statusLine.textContent = place.name + "已經清空。";
+    else if (!count) statusLine.textContent = "郵袋已滿。先按地址派信，再回來收信。";
+    else {
+      bag.push(...remaining.splice(0,count));
+      statusLine.textContent = remaining.length
+        ? "郵袋已滿。這個郵箱還有信，派信後再回來。"
+        : "已收取 " + count + " 封信。看看郵袋內的地址。";
+    }
+  } else {
+    const match = bag.indexOf(place.id);
+    if (match === -1) {
+      statusLine.textContent = bag.length
+        ? "郵袋裏沒有寄往 " + place.name + " 的信。請再看看地址。"
+        : "郵袋空空。先到有信的郵箱收信。";
+    } else {
+      bag.splice(match,1);
+      state.delivered += 1;
+      statusLine.textContent = state.delivered === state.total
+        ? "派信完成！全部 " + state.total + " 封信已送達。"
+        : "已把信送到 " + place.name + "。";
+    }
+  }
+  renderPanel();
+}
+
+function walkTo(place) {
+  if (state.delivered === state.total || state.target === place) return;
+  cancelAnimationFrame(frame);
+  state.target = place;
+  renderPanel();
+  const laneY = 297;
+  const route = [{x:actor.x,y:laneY},{x:place.x,y:laneY},{x:place.x,y:place.stopY}]
+    .filter((point,index,all) => {
+      const previous = index ? all[index-1] : actor;
+      return point.x !== previous.x || point.y !== previous.y;
+    });
+  function arrive() {
+    actor.x = place.x;
+    actor.y = place.stopY;
+    frame = 0;
+    state.target = null;
+    drawActor(false);
+    visit(place);
+  }
+  if (reducedMotion.matches || !route.length) {
+    arrive();
+    return;
+  }
+  statusLine.textContent = "郵差正前往 " + place.name + "。";
+  let lastTime;
+  function step(time) {
+    const distance = lastTime === undefined ? 0 : Math.min(time-lastTime,50)*0.82;
+    lastTime = time;
+    const point = route[0];
+    const dx = point.x-actor.x;
+    const dy = point.y-actor.y;
+    const remaining = Math.hypot(dx,dy);
+    if (dx) actor.direction = Math.sign(dx);
+    if (remaining <= distance) {
+      actor.x = point.x;
+      actor.y = point.y;
+      route.shift();
+    } else {
+      actor.x += dx/remaining*distance;
+      actor.y += dy/remaining*distance;
+    }
+    if (!route.length) arrive();
+    else {
+      drawActor(true,time);
+      frame = requestAnimationFrame(step);
+    }
+  }
+  frame = requestAnimationFrame(step);
+}
+
+function drawAddresses(level, total) {
+  const shuffled = houses.map(house => house.id);
+  for (let index=shuffled.length-1; index>0; index-=1) {
+    const swap = Math.floor(Math.random()*(index+1));
+    [shuffled[index],shuffled[swap]] = [shuffled[swap],shuffled[index]];
+  }
+  const addresses = shuffled.slice(0,total);
+  const previous = previousAddresses.get(level);
+  if (previous && addresses.every(address => previous.has(address))) {
+    addresses[total-1] = shuffled[total];
+  }
+  previousAddresses.set(level,new Set(addresses));
+  return addresses;
+}
+
+function start(level) {
+  cancelAnimationFrame(frame);
+  const rules = levels[level];
+  const total = rules.boxCounts.reduce((sum,count) => sum+count,0);
+  const addresses = drawAddresses(level,total);
+  let offset = 0;
+  const mail = rules.boxCounts.map(count => {
+    const assigned = addresses.slice(offset,offset+count);
+    offset += count;
+    return assigned;
+  });
+  state = { level, rules, mail, bag:[], delivered:0, total, target:null };
+  actor = { x:85, y:297, direction:1 };
+  activePlaces = [...houses.filter(house => addresses.includes(house.id)), ...boxes.slice(0,mail.length)]
+    .map(place => ({ ...place }));
+  places.replaceChildren();
+  for (const place of activePlaces) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "place " + place.kind;
+    button.style.left = place.x/9 + "%";
+    button.style.top = place.y/5.25 + "%";
+    const label = document.createElement("span");
+    label.className = "name";
+    label.textContent = place.name;
+    const badge = document.createElement("span");
+    badge.className = "count";
+    badge.setAttribute("aria-hidden","true");
+    badge.hidden = true;
+    button.append(label,badge);
+    button.addEventListener("click",() => walkTo(place));
+    places.append(button);
+    Object.assign(place,{button,badge});
+  }
+  document.querySelectorAll("[data-level]").forEach(button => {
+    button.setAttribute("aria-pressed",String(button.dataset.level === level));
+  });
+  statusLine.textContent = level === "high"
+    ? "郵袋每次最多載兩封信。先到郵箱收信。"
+    : "先選一個有信的郵箱。";
+  drawMap();
+  drawActor(false);
+  renderPanel();
+}
+document.querySelectorAll("[data-level]").forEach(button => {
+  button.addEventListener("click",() => {
+    if (button.dataset.level !== state.level) start(button.dataset.level);
+  });
+});
+document.querySelector("#restart").addEventListener("click",() => start(state.level));
+next.addEventListener("click",() => {
+  const level = levelOrder[levelOrder.indexOf(state.level)+1];
+  if (level) {
+    start(level);
+    document.querySelector('[data-level="' + level + '"]').focus();
+  }
+});
+start("low");
+</script>
+</body>
+</html>
